@@ -19,10 +19,13 @@ const target = 'https://hacker-news.firebaseio.com/v0/item/123.json';
 const cases = [
   ['gemini-3.5-flash-lite', 'gemini-3.5-flash-lite', 'minimal', 0.00055],
   ['gemini-3.8-flash', 'gemini-3.8-flash', 'low', 0.001125],
-  ['gemini-4-argon', 'gemini-4-argon', 'low', 0.003],
+  ['gemini-4-hydrogen', 'gemini-4-hydrogen', 'low', 0.00225],
+  ['gemini-4-neon', 'gemini-4-neon', 'low', 0.0045],
+  ['gemini-4-carbon', 'gemini-4-carbon', 'low', 0.006],
+  ['gpt-6.1-terra', 'gpt-6.1-terra', 'low', 0.0015],
   ['gpt-6-luna', 'gpt-6-luna', 'low', 0.00015],
-  ['gpt-6.1-sol', 'gpt-6.1-sol', 'low', 0.003],
-  ['gpt-6-astra', 'gpt-6-astra', 'low', 0.015],
+  ['gpt-6.2-sol', 'gpt-6.2-sol', 'low', 0.003],
+  ['gpt-6.3-astra', 'gpt-6.3-astra', 'low', 0.012],
 ];
 
 for (const [key, model, effort, cost] of cases) {
@@ -96,24 +99,20 @@ test('Gemini 3.8 promotion expires at the cutoff without repricing earlier calls
   assert.equal(browser.state.usage.byModel['gemini-3.8-flash'].calls, 2);
 });
 
-test('Gemini 4 Argon introductory prices double on December 1, 2026', (t) => {
-  t.mock.method(console, 'log', () => {});
-  let now = Date.UTC(2026, 11, 1) - 1;
-  t.mock.method(Date, 'now', () => now);
-  const browser = new BananaBrowser('test-gemini');
-  browser.setClickModel('gemini-4-argon');
-  const usage = { promptTokenCount: 1000, candidatesTokenCount: 100 };
-  browser.trackUsage('text', usage);
-  assert.ok(Math.abs(browser.state.usage.estimatedCost - 0.003) < 1e-12);
-  now += 1;
-  browser.trackUsage('text', usage);
-  assert.ok(Math.abs(browser.state.usage.estimatedCost - 0.009) < 1e-12);
+test('only supported reasoning levels appear for the refreshed models', () => {
+  assert.equal(CLICK_MODELS['gemini-4-argon'], undefined);
+  for (const key of ['gemini-4-hydrogen', 'gemini-4-neon']) {
+    assert.deepEqual(CLICK_MODELS[key].thinkingLevels, ['low','medium','high','xhigh']);
+  }
+  assert.deepEqual(CLICK_MODELS['gemini-4-carbon'].thinkingLevels, ['low','medium','high']);
+  assert.ok(CLICK_MODELS['gpt-6.1-terra'].reasoningEfforts.includes('none'));
+  for (const key of ['gpt-6.2-sol','gpt-6.3-astra']) assert.ok(!CLICK_MODELS[key].reasoningEfforts.includes('none'));
 });
 
 test('GPT-6 click models: Sol and Astra reject none, and long prompts use 272K rates', (t) => {
   t.mock.method(console, 'log', () => {});
   const browser = new BananaBrowser('', 'fake');
-  for (const key of ['gpt-6.1-sol', 'gpt-6-astra']) {
+  for (const key of ['gpt-6.2-sol', 'gpt-6.3-astra']) {
     browser.setClickModel(key);
     assert.equal(browser.getClickOptions().reasoningEffort, 'low');
   }
@@ -166,7 +165,15 @@ test('Nano Banana 2.1 offers 1K/2K/4K with minimal thinking and published per-im
   }
 });
 
-test('Nano Banana 2.1 request sends its model, size and thinking level and prices returned usage', async t => {
+test('Nano Banana 3 prices every size including the 8K output', () => {
+  const spec = IMAGE_MODELS['nano-banana-3'];
+  assert.deepEqual(spec.sizes.map(s => s.value), ['1K','2K','4K','8K']);
+  for (const [size, output] of [['1K',0.0336],['2K',0.0504],['4K',0.1134],['8K',0.3402]]) {
+    assert.ok(Math.abs(estimateImageCost('nano-banana-3', {size}).output - output) < 1e-12);
+  }
+});
+
+test('Nano Banana 3 sends the selected resolution and thinking level and prices returned usage', async t => {
   t.mock.method(console, 'log', () => {});
   const requests = [];
   t.mock.method(globalThis, 'fetch', async (input, init) => {
@@ -180,19 +187,19 @@ test('Nano Banana 2.1 request sends its model, size and thinking level and price
       },
     });
   });
-  const browser = new BananaBrowser('test-gemini', undefined, 'nano-banana-2.1');
+  const browser = new BananaBrowser('test-gemini', undefined, 'nano-banana-3');
   assert.equal(await browser.generateWithGemini('A page'), image);
-  browser.setImageOptions({ size: '4K', thinkingLevel: 'medium' });
+  browser.setImageOptions({ size: '8K', thinkingLevel: 'medium' });
   await browser.generateWithGemini('A page');
 
   const [first, second] = requests;
-  assert.equal(first.url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-nano-banana-2.1:generateContent');
+  assert.equal(first.url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-nano-banana-3:generateContent');
   assert.deepEqual(first.body.generationConfig.imageConfig, { aspectRatio: '3:2', imageSize: '1K' });
   assert.equal(first.body.generationConfig.thinkingConfig.thinkingLevel, 'minimal');
-  assert.equal(second.body.generationConfig.imageConfig.imageSize, '4K');
+  assert.equal(second.body.generationConfig.imageConfig.imageSize, '8K');
   assert.equal(second.body.generationConfig.thinkingConfig.thinkingLevel, 'medium');
-  const line = browser.state.usage.byModel['nano-banana-2.1'];
-  assert.equal(line.label, 'Nano Banana 2.1');
+  const line = browser.state.usage.byModel['nano-banana-3'];
+  assert.equal(line.label, 'Nano Banana 3');
   assert.equal(line.calls, 2);
   assert.equal(line.costIncomplete, false);
   assert.ok(Math.abs(line.cost - 2 * (1000 * 1.5 + (20 + 40) * 7.5 + 1120 * 30) / 1e6) < 1e-12);
@@ -211,8 +218,8 @@ test('ChatGPT connection generates images and interprets clicks without API keys
   browser.setModel('pro');
   browser.setClickModel('gemini-3.8-flash');
   assert.equal(browser.getClickModel(),'gpt-6-luna');
-  browser.setClickModel('gpt-6.1-sol');
-  assert.equal(browser.getClickModel(),'gpt-6.1-sol');
+  browser.setClickModel('gpt-6.2-sol');
+  assert.equal(browser.getClickModel(),'gpt-6.2-sol');
   assert.equal(await browser.generateWithOpenAI('Make a page',[]),image);
   browser.state.currentImage = image;
   browser.state.currentApiData = {id:123,title:'Test story'};
@@ -224,7 +231,7 @@ test('ChatGPT connection generates images and interprets clicks without API keys
   assert.equal(navigation.mock.callCount(),1);
   assert.deepEqual(requests.map(r=>r.kind),['image','click']);
   assert.deepEqual(requests[1].images,[image]);
-  assert.equal(requests[1].model,'gpt-6.1-sol');
+  assert.equal(requests[1].model,'gpt-6.2-sol');
   assert.equal(browser.state.usage.estimatedCost,0);
   assert.equal(browser.state.usage.totalInputTokens,1186);
 });

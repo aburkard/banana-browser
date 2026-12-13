@@ -5,7 +5,7 @@ import {createServer} from 'vite';
 const server = await createServer({optimizeDeps:{noDiscovery:true,include:[]},server:{middlewareMode:true,watch:null,hmr:{server:createHttpServer()}}});
 const {BananaBrowser} = await server.ssrLoadModule('/src/browser.ts');
 const {pageFragments, pageWindow, imageView, maxScreens, FRAGMENT_CHARS, IMAGE_WINDOW_CHARS, TEXT_CHARS_PER_SCREEN} = await server.ssrLoadModule('/src/page-window.ts');
-const {shrinkImage, PHOTO_MAX_SIDE, LAYOUT_MAX_SIDE} = await server.ssrLoadModule('/src/reference-images.ts');
+const {shrinkImage, pageInputSize, PHOTO_MAX_SIDE, LAYOUT_MAX_SIDE} = await server.ssrLoadModule('/src/reference-images.ts');
 const {SITE_LAYOUT_CAPTION} = await server.ssrLoadModule('/src/webpage-appearance.ts');
 await server.close();
 
@@ -134,6 +134,11 @@ test('failed and concurrent scrolls keep the visible view, and restyling starts 
   assert.equal(calls.length,1);
 });
 
+test('large page copies fit vision input limits and retain the displayed aspect ratio',()=>{
+  assert.deepEqual(pageInputSize(9984,6656),{width:3072,height:2048});
+  assert.deepEqual(pageInputSize(1920,1280),{width:1920,height:1280});
+});
+
 test('reference photos shrink to 256 px JPEG and layout screenshots to 1,024 px; without canvas support they pass through',async t=>{
   const bytes = new Uint8Array([1,2,3]);
   const unchanged = await shrinkImage(bytes,'image/png',PHOTO_MAX_SIDE);
@@ -162,4 +167,10 @@ test('reference photos shrink to 256 px JPEG and layout screenshots to 1,024 px;
     getContext(){return {fillRect(){},drawImage(){}};} async convertToBlob(){return new Blob([new Uint8Array([7])]);} };
   await b.fetchReferenceImages([{url:'https://example.com/photo.jpg',description:'A player'},{url:'https://example.com/shot.png',description:SITE_LAYOUT_CAPTION}],5);
   assert.deepEqual(sizes,[[256,128],[1024,512]]);
+  const routed = new BananaBrowser(undefined,undefined,'openrouter:bytedance-seed/seedream-5-5',undefined,'fake');
+  const refs = [{url:'https://example.com/photo.jpg',description:'A player'}];
+  await routed.fetchReferenceImages(refs);
+  routed.setModel('openrouter:recraft/recraft-v4.1');
+  await routed.fetchReferenceImages(refs);
+  assert.deepEqual(sizes.slice(-2),[[256,128],[256,256]],'strict endpoints get padded thumbnails even after a cache hit on another model');
 });

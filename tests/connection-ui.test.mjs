@@ -69,7 +69,7 @@ test('API choice requires confirmation, cancellation preserves credentials, and 
   assert.equal(f.storage.getItem(authKey),fakeAuth);
   assert.match(f.el('#reset-key-btn').textContent,/API credits/);
   const models=[...f.el('#model-select').options].map(o=>o.value);
-  assert.ok(models.includes('flash-lite')&&models.includes('gpt-image-2'));
+  assert.ok(models.includes('flash-lite')&&models.includes('gpt-image-2.6-flare'));
   assert.ok(models.includes('gpt-image-2.5-flare')&&models.includes('gpt-image-2.5-sunburst'));
   assert.ok(models.includes('gpt-image-2.6-flare')&&models.includes('gpt-image-2.6-sunburst'));
   assert.ok(models.includes('nano-banana-2.1'));
@@ -87,13 +87,14 @@ test('API choice requires confirmation, cancellation preserves credentials, and 
   assert.match(f.el('#reset-key-btn').textContent,/API credits/);
 });
 
-test('a Gemini-only API connection starts on Nano Banana 2.1 at 1K with minimal thinking',async t=>{
+test('a Gemini-only API connection starts on Nano Banana 3 at 1K with minimal thinking',async t=>{
   const f=await fixture(t,{mode:'api',auth:false,keys:false});
   f.storage.setItem('gemini_api_key','fake-gemini');
   await f.reload();
   assert.match(f.el('#reset-key-btn').textContent,/API credits/);
   assert.ok([...f.el('#model-select').options].every(o=>!o.value.startsWith('gpt-')));
-  assert.equal(f.el('#model-select').value,'nano-banana-2.1');
+  assert.equal(f.el('#model-select').value,'nano-banana-3');
+  assert.deepEqual([...f.el('#size-select').options].map(o=>o.value),['1K','2K','4K','8K']);
   assert.equal(f.el('#size-select').value,'1K');
   assert.equal(f.el('#image-thinking-select').value,'minimal');
   assert.equal(f.el('#price-badge').textContent,'~$0.036/img');
@@ -101,25 +102,40 @@ test('a Gemini-only API connection starts on Nano Banana 2.1 at 1K with minimal 
 
 test('only current models are offered, with click defaults matched to the keys present',async t=>{
   const options=(f,id)=>[...f.el(id).options].map(o=>o.value);
+  t.mock.method(Date,'now',()=>Date.UTC(2026,11,13));
   const both=await fixture(t,{mode:'api',auth:false});
-  assert.deepEqual(options(both,'#model-select'),['flash-lite','nano-banana-2.1','pro','gpt-image-2.6-flare','gpt-image-2.6-sunburst','gpt-image-2.5-flare','gpt-image-2.5-sunburst','gpt-image-2']);
-  assert.deepEqual(options(both,'#click-model-select'),['gemini-3.5-flash-lite','gemini-3.8-flash','gemini-4-argon','gpt-6-luna','gpt-6.1-sol','gpt-6-astra']);
+  assert.deepEqual(options(both,'#model-select'),['flash-lite','nano-banana-3','nano-banana-2.1','pro','gpt-image-2.6-flare','gpt-image-2.6-sunburst','gpt-image-2.5-flare','gpt-image-2.5-sunburst','gpt-image-2']);
+  assert.deepEqual(options(both,'#click-model-select'),['gemini-3.5-flash-lite','gemini-3.8-flash','gemini-4-hydrogen','gemini-4-neon','gemini-4-carbon','gpt-6-luna','gpt-6.1-terra','gpt-6.2-sol','gpt-6.3-astra']);
   assert.equal(both.el('#click-model-select').value,'gpt-6-luna');
   assert.equal(both.el('#effort-select').value,'low');
 
   const openai=await fixture(t,{mode:'api',auth:false,keys:false});
   openai.storage.setItem('openai_api_key','fake-openai');
   await openai.reload();
-  assert.deepEqual(options(openai,'#click-model-select'),['gpt-6-luna','gpt-6.1-sol','gpt-6-astra']);
+  assert.deepEqual(options(openai,'#click-model-select'),['gpt-6-luna','gpt-6.1-terra','gpt-6.2-sol','gpt-6.3-astra']);
   assert.equal(openai.el('#click-model-select').value,'gpt-6-luna');
   assert.equal(openai.el('#effort-select').value,'low');
   assert.equal(options(openai,'#effort-select')[0],'none');
 
   const plan=await fixture(t);
-  assert.deepEqual(options(plan,'#click-model-select'),['gpt-6-luna','gpt-6.1-sol','gpt-6-astra']);
+  assert.deepEqual(options(plan,'#click-model-select'),['gpt-6-luna','gpt-6.1-terra','gpt-6.2-sol','gpt-6.3-astra']);
   assert.equal(plan.el('#click-model-select').value,'gpt-6-luna');
   assert.deepEqual(options(plan,'#effort-select'),['low','medium','high','xhigh','max'],'Codex offers GPT-6 from low effort on the plan');
   assert.equal(plan.el('#effort-select').value,'low');
+});
+
+test('GPT Image 2 leaves the public API menu at shutdown without changing plan coverage', async t=>{
+  let now=Date.UTC(2027,1,10)-1;
+  t.mock.method(Date,'now',()=>now);
+  const f=await fixture(t,{mode:'api'});
+  const offered=()=>[...f.el('#model-select').options].some(o=>o.value==='gpt-image-2');
+  assert.ok(offered());
+  now++;
+  await f.reload();
+  assert.ok(!offered());
+  f.storage.setItem(preferenceKey,'chatgpt');
+  await f.reload();
+  assert.ok(offered());
 });
 
 test('an OpenRouter key alone starts on curated models, and direct keys hide OpenRouter duplicates',async t=>{
@@ -129,10 +145,10 @@ test('an OpenRouter key alone starts on curated models, and direct keys hide Ope
   f.el('#start-btn').click();f.el('#confirm-api').click();
   assert.equal(f.storage.getItem('openrouter_api_key'),'fake-openrouter');
   const images=options(f,'#model-select');
-  assert.ok(images.length===7&&images.every(key=>key.startsWith('openrouter:')));
+  assert.ok(images.length===10&&images.every(key=>key.startsWith('openrouter:')));
   assert.equal(f.el('#model-select').value,'openrouter:openai/gpt-image-2.6-flare');
   assert.equal(f.el('#price-badge').textContent,'~$0.030/img');
-  assert.equal(options(f,'#click-model-select').length,6);
+  assert.equal(options(f,'#click-model-select').length,11);
   assert.equal(f.el('#click-model-select').value,'openrouter:openai/gpt-6-luna');
   assert.equal(f.el('#effort-select').value,'low');
   await f.reload();
@@ -142,7 +158,7 @@ test('an OpenRouter key alone starts on curated models, and direct keys hide Ope
   await f.reload();
   assert.equal(f.el('#model-select').value,'gpt-image-2.6-flare');
   assert.ok(!options(f,'#model-select').includes('openrouter:openai/gpt-image-2.6-flare'));
-  assert.ok(options(f,'#model-select').includes('openrouter:google/gemini-nano-banana-2.1'));
+  assert.ok(options(f,'#model-select').includes('openrouter:google/gemini-nano-banana-3'));
   assert.ok(!options(f,'#click-model-select').includes('openrouter:openai/gpt-6-luna'));
   assert.equal(f.el('#click-model-select').value,'gpt-6-luna');
 });
@@ -262,7 +278,7 @@ test('subscription hides ignored image settings while API billing retains them',
   assert.equal(f.el('#previews-wrap').style.display,'none');
   f.storage.setItem(preferenceKey,'api');
   await f.reload();
-  f.el('#model-select').value='gpt-image-2';
+  f.el('#model-select').value='gpt-image-2.6-flare';
   f.el('#model-select').dispatchEvent(new f.window.Event('change'));
   assert.notEqual(f.el('#size-wrap').style.display,'none');
   assert.notEqual(f.el('#quality-wrap').style.display,'none');
@@ -275,7 +291,7 @@ test('API preview control updates options and cost without a generation and hide
   let browser;
   const f=await fixture(t,{mode:'api',captureBrowser:value=>{browser=value;}});
   f.el('#url-input').value='https://example.com';f.el('#go-btn').click();
-  f.el('#model-select').value='gpt-image-2';
+  f.el('#model-select').value='gpt-image-2.6-flare';
   f.el('#model-select').dispatchEvent(new f.window.Event('change'));
   const price=f.el('#price-badge').textContent;
   assert.deepEqual([...f.el('#previews-select').options].map(option=>option.value),['0','1','2','3']);
@@ -524,9 +540,9 @@ test('model menus show speed, quality and cost; the plan omits cost',async t=>{
   const labels=(f,id)=>[...f.el(id).options].map(o=>o.textContent);
   const api=await fixture(t,{mode:'api',auth:false});
   assert.ok(labels(api,'#model-select').includes('GPT Image 2.5 Flare — ⚡⚡ ★★★ $'));
-  assert.ok(labels(api,'#click-model-select').includes('Gemini 4 Argon — ⚡ ★★★ $$$'));
+  assert.ok(labels(api,'#click-model-select').includes('Gemini 4 Carbon — ⚡ ★★★ $$$'));
   assert.match(api.el('#model-select').title,/⚡ speed, ★ quality, \$ cost/);
   const plan=await fixture(t);
-  assert.deepEqual(labels(plan,'#click-model-select'),['GPT-6 Luna — ⚡⚡⚡ ★★★','GPT-6.1 Sol — ⚡⚡ ★★★','GPT-6 Astra — ⚡⚡ ★★★']);
+  assert.deepEqual(labels(plan,'#click-model-select'),['GPT-6 Luna — ⚡⚡⚡ ★★★','GPT-6.1 Terra — ⚡⚡ ★★★','GPT-6.2 Sol — ⚡⚡ ★★★','GPT-6.3 Astra — ⚡⚡ ★★★']);
   assert.ok(labels(plan,'#model-select').every(label=>!label.includes('$')));
 });

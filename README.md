@@ -35,42 +35,26 @@ First-party source is [MIT licensed](LICENSE). Browser TLS uses [libcurl.js](htt
 
 ## Models
 
-Supports current image generation models:
-- **Gemini**: gemini-nano-banana-2.1, gemini-3.1-flash-lite-image (fastest), gemini-3-pro-image
-- **OpenAI**: gpt-image-2.6-flare (fastest 2.6, default), gpt-image-2.6-sunburst, gpt-image-2.5-flare, gpt-image-2.5-sunburst, gpt-image-2
+Choose an image model and a separate vision model for interpreting clicks in Settings.
 
-Click interpretation uses a separate text/vision model:
-
-- **Gemini**: gemini-3.8-flash, gemini-3.5-flash-lite, gemini-4-argon
-- **OpenAI**: gpt-6-luna, gpt-6.1-sol, gpt-6-astra, with an OpenAI key or a ChatGPT plan
-
-An **OpenRouter** key adds a curated set rather than OpenRouter's whole catalog. OpenRouter copies of Gemini or OpenAI models are hidden when you also have that provider's own key.
-- Images: GPT Image 2.6 Flare, Nano Banana 2.1, Seedream 5.0 Flash, MAI-Image-2.6-Flash, Qwen-Image-3, Grok Imagine Image 2.0 and FLUX 3 Image
-- Clicks: GPT-6 Luna, Claude Haiku 5.5, Gemini 3.8 Flash, Claude Sonnet 5.5, Gemini 4 Argon and Grok 4.7
-
-Defaults follow the keys you add:
-
-| Connection | Image | Clicks |
+| Connection | Default image | Default clicks |
 |---|---|---|
-| OpenAI key | GPT Image 2.6 Flare | GPT-6 Luna |
-| OpenRouter key without an OpenAI key | GPT Image 2.6 Flare via OpenRouter | GPT-6 Luna via OpenRouter, or Gemini 3.8 Flash direct if you have a Gemini key |
-| Gemini key only | Nano Banana 2.1 | Gemini 3.8 Flash |
+| OpenAI API | GPT Image 2.6 Flare | GPT-6 Luna |
+| Gemini API | Nano Banana 3 | Gemini 3.8 Flash |
+| OpenRouter | GPT Image 2.6 Flare | GPT-6 Luna |
 | ChatGPT plan | GPT Image 2 | GPT-6 Luna |
 
-Choose models and thinking/reasoning levels in Settings.
+With multiple keys, images prefer OpenAI, then OpenRouter, then Gemini. Clicks prefer OpenAI, then Gemini, then OpenRouter. Direct keys hide duplicate OpenRouter choices. The ChatGPT plan uses its own connection and never falls back to paid API calls.
 
-The model menus rate each model relative to the others: ⚡ speed, ★ quality (text accuracy for images, picking the right link for clicks) and $ cost. Each runs from one to three symbols, except image quality, which runs to four so the clear text-rendering leader stands out, and click cost, which also runs to four. The ChatGPT plan omits cost. Ratings come from Banana Browser's own tests where they exist: the [October 15 image bake-off](docs/image-bakeoff-2026-10-15.md) and the [October 16 click check](docs/pricing.md#october-17-model-lineup).
+- **Google** offers [Nano Banana 3](https://aistudio.google.com/docs/models/gemini-nano-banana-3) at 1K through 8K, plus 2.1, 2 Lite and Pro. Gemini 4 Hydrogen, Neon and Carbon join Gemini 3.8 Flash and 3.5 Flash Lite for clicks.
+- **OpenAI** offers GPT Image 2.6 and 2.5 in Flare and Sunburst versions, plus GPT Image 2 until its [public API shutdown](https://developers.openai.com/api/docs/deprecations) on February 10, 2027. Click options are GPT-6 Luna, GPT-6.1 Terra, GPT-6.2 Sol and GPT-6.3 Astra. [ChatGPT plan availability](docs/chatgpt-connection.md) can vary.
+- **OpenRouter** offers Nano Banana 3 at 1K, both GPT Image 2.6 models, Recraft V4.1, FLUX 3.1 Image, Seedream 5.5 and 5.0 Flash, MAI-Image-2.7-Flash, Qwen-Image-3 and Grok Imagine Image 2.0. Clicks support the OpenAI lineup, Gemini 4, Gemini 3.8 Flash, Claude Haiku and Sonnet 5.5, and Grok 4.7.
 
-Image models outside the bake-off are rated from public data gathered on October 17. This covers GPT Image 2.5 Sunburst and the OpenRouter models other than Flare and Nano Banana 2.1:
-- LMArena's text-rendering score: Sunburst 1481, Flare 1434, GPT Image 2 1427.
-- Artificial Analysis's overall text-to-image Elo.
-- OpenRouter's median latency: Grok Imagine 11.6 s, MAI-Image-2.6-Flash 11.7 s and Seedream 5.0 Flash 15.1 s. Qwen-Image-3 was reported at about 70 s.
+For illustration, try **Recraft V4.1** or **FLUX 3.1** with a custom style. [Midjourney prohibits automated access](https://docs.midjourney.com/hc/en-us/articles/32013696484109-Community-Guidelines) without special permission.
 
-FLUX 3 Image has no published latency, and Seedream 5.0 Flash is not on the leaderboards, so those two ratings are the least certain.
+Menu ratings estimate speed (⚡), text or click accuracy (★) and cost ($). New models have provisional ratings based on provider tiers or predecessors. For measured results, see the [image comparison](docs/image-bakeoff-2026-10-15.md) and [click comparison](docs/pricing.md#october-17-model-lineup). See [pricing](docs/pricing.md) for assumptions and limits.
 
-GPT Image 2.6 Flare and Sunburst (released November 4, 2026) are not measured yet. They take their predecessors' ratings: OpenAI says 2.6 is 50% faster and Flare returns a low-quality image in about six seconds, but 2.5's speed claims did not hold up in the bake-off. 2.6 costs the same per token but uses about 4.2× more output tokens at low quality, so a default page is about $0.03 instead of $0.013. [GPT Image 2.6 notes](docs/gpt-image-26-2026-11-05.md). The GPT-6 click models were measured on October 17. The Claude and Grok click models are not measured yet, so they follow the providers' fast, balanced and flagship tiers.
-
-See [model pricing](docs/pricing.md) for costs, the Gemini 4 Argon and 3.8 Flash price changes, and estimate limitations. Gemini API image generation requires the paid tier.
+Run `npm run check:models` to compare the curated OpenRouter models, parameters, reference limits and reasoning levels against its public catalogs. It needs network access and makes no paid requests. Check direct API pricing and retirements separately.
 
 ## Style Presets
 

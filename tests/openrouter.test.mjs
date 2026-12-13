@@ -71,12 +71,40 @@ test('an OpenRouter-only browser defaults clicks to GPT-6 Luna and refuses other
 test('every curated OpenRouter model has controls, a reference limit and a finite badge estimate',()=>{
   const images=Object.entries(IMAGE_MODELS).filter(([,spec])=>spec.provider==='openrouter');
   const clicks=Object.entries(CLICK_MODELS).filter(([,spec])=>spec.provider==='openrouter');
-  assert.equal(images.length,7);assert.equal(clicks.length,6);
+  assert.equal(images.length,10);assert.equal(clicks.length,11);
   for(const [key,spec] of images){
     assert.equal(spec.openRouter.params.aspect_ratio,'3:2',key);
-    assert.ok(spec.maxInputImages>=3&&spec.maxInputImages<=6,key);
+    assert.ok(spec.maxInputImages>=1&&spec.maxInputImages<=6,key);
     const estimate=estimateImageCost(key,defaultImageOptions(key));
     assert.ok(estimate.total>0&&estimate.total<0.1,key);
   }
   for(const [key,spec] of clicks) assert.ok(spec.reasoningEfforts.includes(spec.defaultReasoningEffort),key);
+});
+
+test('Recraft reserves its only reference slot for the previous page', async t=>{
+  const b=browser(t,'openrouter:recraft/recraft-v4.1');
+  const calls=capture(t,()=>Response.json({data:[{b64_json:'aW1n'}],usage:{cost:0.035}}));
+  t.mock.method(b,'logImage',()=>{});
+  t.mock.method(b,'extractImageInfo',()=>[{url:'https://example.com/photo',description:'A player'}]);
+  const photos=t.mock.method(b,'fetchReferenceImages',async()=>[ref]);
+  const previous=await b.generatePageImage('https://example.com/',{title:'Sample'});
+  b.sessionImage=previous;
+  await b.generatePageImage('https://example.com/',{title:'More'});
+  assert.equal(photos.mock.callCount(),1);
+  assert.equal(photos.mock.calls[0].arguments[1],1);
+  assert.equal(calls[0].body.model,'recraft/recraft-v4.1');
+  assert.equal(calls[0].body.resolution,undefined);
+  assert.deepEqual(calls.map(c=>c.body.input_references.map(r=>r.image_url.url)),[[ref.dataUrl],[previous]]);
+  near(b.state.usage.estimatedCost,0.07);
+});
+
+test('Nano Banana 3 and FLUX 3.1 use their OpenRouter image controls', async t=>{
+  const b=browser(t,'openrouter:google/gemini-nano-banana-3');
+  const calls=capture(t,()=>Response.json({data:[{b64_json:'aW1n'}],usage:{cost:0.04}}));
+  await b.generateWithOpenRouter('Page');
+  b.setModel('openrouter:black-forest-labs/flux-3-1-image');
+  await b.generateWithOpenRouter('Page');
+  const base={prompt:'Page',n:1,resolution:'1K',aspect_ratio:'3:2'};
+  assert.deepEqual(calls[0].body,{...base,model:'google/gemini-nano-banana-3'});
+  assert.deepEqual(calls[1].body,{...base,model:'black-forest-labs/flux-3-1-image',quality:'high'});
 });

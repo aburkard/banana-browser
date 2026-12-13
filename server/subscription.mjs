@@ -7,7 +7,7 @@ const LOGIN_HELP = 'Open Codex and sign in with ChatGPT (or run codex login), th
 const MAX_BODY = 24 * 1024 * 1024;
 const MAX_RESPONSE = 64 * 1024 * 1024;
 const IMAGE_PATTERN = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
-const CLICK_MODELS = ['gpt-5.6-luna', 'gpt-5.6-terra'];
+const CLICK_MODELS = ['gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.2-sol', 'gpt-6.3-astra'];
 
 export class SubscriptionError extends Error {
   constructor(message, status = 502) {
@@ -46,7 +46,7 @@ export function buildRequest(body) {
   const images = body.images ?? [];
   if (!Array.isArray(images) || images.length > 5 || images.some(i => typeof i !== 'string' || !IMAGE_PATTERN.test(i))) invalid();
   const request = {
-    model: body.kind === 'image' ? 'gpt-5.6-sol' : body.model,
+    model: body.kind === 'image' ? 'gpt-6.2-sol' : body.model,
     instructions: body.kind === 'image' ? 'You are an image generation assistant.' : 'Interpret the click in the supplied screenshot. Return only the requested JSON.',
     input: [{ role: 'user', content: [
       { type: 'input_text', text: body.prompt },
@@ -67,7 +67,7 @@ export function buildRequest(body) {
     request.tools = [{ type: 'image_generation', model, size: body.size, quality: body.quality, output_format: 'png' }];
     request.tool_choice = { type: 'image_generation' };
   } else if (body.kind === 'click') {
-    if (!CLICK_MODELS.includes(body.model) || images.length !== 1 || !['low', 'medium', 'high'].includes(body.effort)) invalid();
+    if (!CLICK_MODELS.includes(body.model) || images.length !== 1 || !['low', 'medium', 'high', 'xhigh', 'max'].includes(body.effort)) invalid();
     request.reasoning = { effort: body.effort };
   } else invalid();
   return request;

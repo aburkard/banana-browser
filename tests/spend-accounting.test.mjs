@@ -47,11 +47,11 @@ test('cache and long-context rates use the request usage while earlier charges r
   const before=b.state.usage.estimatedCost;
   b.trackUsage('text',{...raw,input_tokens:272000});
   near(b.state.usage.estimatedCost-before,(72000*.1+100000*.01+100000*.125+100*.5)/1e6);
-  b.setClickModel('gemini-4-argon');
+  b.setClickModel('gemini-4-carbon');
   const start=b.state.usage.estimatedCost;
   b.trackUsage('text',{promptTokenCount:200001,cachedContentTokenCount:100000,candidatesTokenCount:20,thoughtsTokenCount:10});
-  // No long-context surcharge is published for Argon: base introductory rates apply.
-  near(b.state.usage.estimatedCost-start,(100001*2+100000*.1+30*10)/1e6);
+  // No long-context surcharge is published for Carbon.
+  near(b.state.usage.estimatedCost-start,(100001*4+100000*.2+30*20)/1e6);
 });
 
 test('cache read prices are configured for supported cached models and image modalities',t=>{
@@ -104,7 +104,7 @@ test('GPT-6 Luna clicks request Fast mode and are billed at twice the rate only 
   tier='default';
   await b.interpretClick(1,2);
   near(b.state.usage.estimatedCost,(1000*0.2+100*1.0)/1e6+(1000*0.1+100*0.5)/1e6,'a downgraded request costs the standard rate');
-  b.setClickModel('gpt-6.1-sol');
+  b.setClickModel('gpt-6.2-sol');
   await b.interpretClick(1,2);
   assert.equal(bodies[2].service_tier,undefined,'Sol keeps standard processing');
 });
