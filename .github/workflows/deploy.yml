@@ -42,7 +42,8 @@ jobs:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    # Allow the Pages action its full 10-minute timeout plus runner setup.
+    timeout-minutes: 12
     permissions:
       pages: write
       id-token: write
