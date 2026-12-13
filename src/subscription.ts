@@ -1,6 +1,10 @@
 import { SessionStore, type ChatGPTSession } from './chatgpt-session'
 import { startTiming } from './timing'
 
+// Keep the settings menu and the outbound plan request allowlists in sync.
+export const PLAN_IMAGE_MODELS = ['gpt-image-2','gpt-image-2.6-flare','gpt-image-2.6-sunburst','gpt-image-2.5-flare','gpt-image-2.5-sunburst']
+export const PLAN_CLICK_MODELS = ['gpt-6-luna','gpt-6.1-terra','gpt-6.2-sol','gpt-6.3-astra']
+
 export const RELAY_URL = 'https://aburkard--banana-browser-relay-web.modal.run'
 export const SOURCE_URL = 'https://github.com/aburkard/banana-browser/tree/main/experiments/encrypted-relay'
 const CLIENT_ID = 'app_EMoamEEZ73f0CkXaXp7hrann'
@@ -159,7 +163,7 @@ export async function subscriptionGenerate(request: SubscriptionRequest): Promis
     const imageRequest = request.kind === 'image'
     const model = request.model || (imageRequest ? 'gpt-image-2' : 'gpt-6-luna')
     if (imageRequest) {
-      if (!['gpt-image-2','gpt-image-2.6-flare','gpt-image-2.6-sunburst','gpt-image-2.5-flare','gpt-image-2.5-sunburst'].includes(model)) throw new Error('Choose a supported ChatGPT image model.')
+      if (!PLAN_IMAGE_MODELS.includes(model)) throw new Error('Choose a supported ChatGPT image model.')
       const qualities = model === 'gpt-image-2' ? ['low','medium','high','auto'] : ['low','medium','high','xhigh','max','auto']
       if (!qualities.includes(request.quality || 'medium')) throw new Error('Choose a supported image quality for this model.')
       const size = request.size || '1536x1024'
@@ -167,7 +171,7 @@ export async function subscriptionGenerate(request: SubscriptionRequest): Promis
       const width = Number(dimensions?.[1]), height = Number(dimensions?.[2])
       if (size !== 'auto' && (!dimensions || width % 16 || height % 16 || width > 3840 || height > 3840 ||
           width * height < 655360 || width * height > 8294400 || width > height * 3 || height > width * 3)) throw new Error('Choose supported image dimensions.')
-    } else if (!['gpt-6-luna','gpt-6.1-sol','gpt-6-astra'].includes(model)) throw new Error('Choose a supported ChatGPT model.')
+    } else if (!PLAN_CLICK_MODELS.includes(model)) throw new Error('Choose a supported ChatGPT model.')
     const client = await curl()
     mark('Browser TLS ready')
     const auth = await refreshSubscription()

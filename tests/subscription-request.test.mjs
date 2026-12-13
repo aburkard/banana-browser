@@ -38,8 +38,8 @@ test('subscription images bypass the LLM and preserve input settings; clicks kee
     images:[{image_url:images[0]}],size:'1024x1536',quality:'high',
   });
   assert.deepEqual(result.usage,{input_tokens:4510,output_tokens:197});
-  await subscriptionGenerate({kind:'click',prompt:'Interpret click',images,model:'gpt-6.1-sol',effort:'medium'});
-  assert.equal(calls[1].body.model,'gpt-6.1-sol');
+  await subscriptionGenerate({kind:'click',prompt:'Interpret click',images,model:'gpt-6.2-sol',effort:'medium'});
+  assert.equal(calls[1].body.model,'gpt-6.2-sol');
   assert.deepEqual(calls[1].body.reasoning,{effort:'medium'});
   assert.equal(calls[1].url,'https://chatgpt.com/backend-api/codex/responses');
   assert.equal(calls[1].body.tools,undefined);
@@ -76,6 +76,6 @@ test('subscription images bypass the LLM and preserve input settings; clicks kee
   }
   assert.equal(calls.length,before+6,'failed image calls must not retry or fall back to API billing');
   failure=404;
-  await assert.rejects(subscriptionGenerate({kind:'click',model:'gpt-6-astra',prompt:'Once',images}),/click model\. It may not be available on your plan/);
-  assert.equal(calls.at(-1).body.model,'gpt-6-astra');
+  await assert.rejects(subscriptionGenerate({kind:'click',model:'gpt-6.3-astra',prompt:'Once',images}),/click model\. It may not be available on your plan/);
+  assert.equal(calls.at(-1).body.model,'gpt-6.3-astra');
 });

@@ -5,9 +5,9 @@ import {fetchWebpage} from './webpage-fetch';
 import { fetchRedditFeed } from './reddit-feed';
 import { GoogleGenAI } from "@google/genai";
 import { processApiResponse, processHNFrontPage, processHNStoryWithComments } from "./api-processors";
-import type { subscriptionGenerate } from './subscription';
+import { PLAN_CLICK_MODELS, PLAN_IMAGE_MODELS, type subscriptionGenerate } from './subscription';
 import { timed } from './timing';
-import { LAYOUT_MAX_SIDE, PHOTO_MAX_SIDE, shrinkImage } from './reference-images';
+import { LAYOUT_MAX_SIDE, PHOTO_MAX_SIDE, pageInputSize, shrinkImage } from './reference-images';
 import { SITE_LAYOUT_CAPTION } from './webpage-appearance';
 import { imageView, maxScreens, pageFragments, pageWindow } from "./page-window";
 import { compactClickSource } from "./click-source";
@@ -90,7 +90,7 @@ const DEFAULT_HOME_URL = BOOKMARKS["ESPN NFL News"];
 
 export type Quality = "low" | "medium" | "high" | "xhigh" | "max";
 export type ImageOutputFormat = 'png' | 'jpeg' | 'webp';
-export type ThinkingLevel = "minimal" | "low" | "medium" | "high";
+export type ThinkingLevel = "minimal" | "low" | "medium" | "high" | "xhigh";
 
 export interface SizeOption {
   value: string; // API value: "1K"/"2K"/"4K"/"512" for Gemini, "WxH" for OpenAI
@@ -113,18 +113,18 @@ export interface ImageModelSpec {
   thinkingLevels?: ThinkingLevel[];
   defaultThinkingLevel?: ThinkingLevel;
   /** OpenRouter Image API controls sent with every request, and a list-price estimate for the badge. */
-  openRouter?: {params: Record<string, string>; estimateUSD: number};
+  openRouter?: {params: Record<string, string>; estimateUSD: number; minEdge: number};
 }
 
 /**
  * A curated OpenRouter image model. `maxInputImages` is the endpoint's reference
  * limit (capped at the app's usual six); `estimateUSD` comes from OpenRouter's
- * listed per-image or per-token prices on October 17, 2026. Billing uses usage.cost.
+ * listed per-image or per-token prices in December 2026. Billing uses usage.cost.
  */
-function openRouterImage(model: string, name: string, params: Record<string, string>, maxInputImages: number, estimateUSD: number): ImageModelSpec {
+function openRouterImage(model: string, name: string, params: Record<string, string>, maxInputImages: number, estimateUSD: number, minEdge = 0): ImageModelSpec {
   const size = params.resolution ?? 'auto';
   return {provider: 'openrouter', model, name: `${name} · OpenRouter`, sizes: [{value: size, label: `${params.resolution ?? 'Provider default'}, 3:2`}],
-    defaultSize: size, maxInputImages: Math.min(maxInputImages, 6), openRouter: {params, estimateUSD}};
+    defaultSize: size, maxInputImages: Math.min(maxInputImages, 6), openRouter: {params, estimateUSD, minEdge}};
 }
 
 export const IMAGE_MODELS: Record<string, ImageModelSpec> = {
@@ -139,6 +139,20 @@ export const IMAGE_MODELS: Record<string, ImageModelSpec> = {
     defaultSize: "1K",
     maxInputImages: 1,
     thinkingLevels: ["minimal", "high"],
+    defaultThinkingLevel: "minimal",
+  },
+  "nano-banana-3": {
+    provider: "gemini",
+    model: "gemini-nano-banana-3",
+    name: "Nano Banana 3",
+    sizes: [
+      { value: "1K", label: "1K (recommended)", tokens: 1120 },
+      { value: "2K", label: "2K (sharper)", tokens: 1680 },
+      { value: "4K", label: "4K", tokens: 3780 },
+      { value: "8K", label: "8K (high memory)", tokens: 11340 },
+    ],
+    defaultSize: "1K",
+    thinkingLevels: ["minimal", "medium", "high"],
     defaultThinkingLevel: "minimal",
   },
   // Gemini Nano Banana 2.1: no 0.5K; tokens scale with size (1120/1680/3780).
@@ -160,7 +174,7 @@ export const IMAGE_MODELS: Record<string, ImageModelSpec> = {
   // Nano Banana 2 (gemini-3.1-flash-image) was removed: Google recommends 2.1,
   // which cost less and garbled less text in the October 15 bake-off.
   // Gemini 3 Pro Image: 1K=2K (same tokens), 4K costs more.
-  // Docs say Pro variants do NOT support thinkingLevel: "minimal" — omit it.
+  // Pro handles thinking internally and has no configurable thinking levels.
   pro: {
     provider: "gemini",
     model: "gemini-3-pro-image",
@@ -171,8 +185,6 @@ export const IMAGE_MODELS: Record<string, ImageModelSpec> = {
       { value: "4K", label: "4K (~80% more $)", tokens: 2000 },
     ],
     defaultSize: "2K",
-    thinkingLevels: ["low", "medium", "high"],
-    defaultThinkingLevel: "high",
   },
   // GPT Image 2.6 (November 4, 2026): same rates, sizes and qualities as 2.5. OpenAI says Flare is
   // the fast one (about 6 s at low quality) and Sunburst the detailed one.
@@ -238,23 +250,22 @@ export const IMAGE_MODELS: Record<string, ImageModelSpec> = {
   },
   // GPT Image 1.5 and 1 Mini were removed ahead of OpenAI's December 1, 2026 shutdown.
 
-  // OpenRouter: the app's own defaults when there is no direct key for that provider, plus
-  // fast models from other providers. Nano Banana 2.1 and 2.6 Flare's predecessor (2.5 Flare)
-  // were measured in the October 15 bake-off; the others are listed for trying and are not yet
-  // measured here. 2.6 Flare's ~$0.03 badge is 2.5 Flare's ~$0.015 with 4.2× the low output tokens.
+  // OpenRouter Images. Prices exclude optional reference images.
   "openrouter:openai/gpt-image-2.6-flare": openRouterImage("openai/gpt-image-2.6-flare", "GPT Image 2.6 Flare", {aspect_ratio: "3:2", quality: "low"}, 16, 0.03),
-  "openrouter:google/gemini-nano-banana-2.1": openRouterImage("google/gemini-nano-banana-2.1", "Nano Banana 2.1", {resolution: "1K", aspect_ratio: "3:2"}, 14, 0.036),
+  "openrouter:openai/gpt-image-2.6-sunburst": openRouterImage("openai/gpt-image-2.6-sunburst", "GPT Image 2.6 Sunburst", {aspect_ratio: "3:2", quality: "low"}, 16, 0.03),
+  "openrouter:google/gemini-nano-banana-3": openRouterImage("google/gemini-nano-banana-3", "Nano Banana 3", {resolution: "1K", aspect_ratio: "3:2"}, 14, 0.036),
+  "openrouter:recraft/recraft-v4.1": openRouterImage("recraft/recraft-v4.1", "Recraft V4.1", {aspect_ratio: "3:2"}, 1, 0.035, 256),
+  "openrouter:black-forest-labs/flux-3-1-image": openRouterImage("black-forest-labs/flux-3-1-image", "FLUX 3.1 Image", {resolution: "1K", aspect_ratio: "3:2", quality: "high"}, 10, 0.015, 256),
+  "openrouter:bytedance-seed/seedream-5-5": openRouterImage("bytedance-seed/seedream-5-5", "Seedream 5.5", {resolution: "1K", aspect_ratio: "3:2"}, 10, 0.02),
   "openrouter:bytedance-seed/seedream-5-0-flash": openRouterImage("bytedance-seed/seedream-5-0-flash", "Seedream 5.0 Flash", {resolution: "1K", aspect_ratio: "3:2"}, 14, 0.018),
-  "openrouter:microsoft/mai-image-2.6-flash": openRouterImage("microsoft/mai-image-2.6-flash", "MAI-Image-2.6-Flash", {aspect_ratio: "3:2"}, 5, 0.03),
-  "openrouter:qwen/qwen-image-3": openRouterImage("qwen/qwen-image-3", "Qwen-Image-3", {resolution: "1K", aspect_ratio: "3:2"}, 4, 0.04),
-  "openrouter:x-ai/grok-imagine-image-2.0": openRouterImage("x-ai/grok-imagine-image-2.0", "Grok Imagine Image 2.0", {resolution: "1K", aspect_ratio: "3:2", quality: "low"}, 3, 0.07),
-  "openrouter:black-forest-labs/flux-3-image": openRouterImage("black-forest-labs/flux-3-image", "FLUX 3 Image", {resolution: "1K", aspect_ratio: "3:2"}, 10, 0.048),
+  "openrouter:microsoft/mai-image-2.7-flash": openRouterImage("microsoft/mai-image-2.7-flash", "MAI-Image-2.7-Flash", {aspect_ratio: "3:2"}, 5, 0.015),
+  "openrouter:qwen/qwen-image-3": openRouterImage("qwen/qwen-image-3", "Qwen-Image-3", {resolution: "1K", aspect_ratio: "3:2"}, 3, 0.03),
+  "openrouter:x-ai/grok-imagine-image-2.0": openRouterImage("x-ai/grok-imagine-image-2.0", "Grok Imagine Image 2.0", {resolution: "1K", aspect_ratio: "3:2", quality: "low"}, 5, 0.04),
 };
 
 export type ImageModel = keyof typeof IMAGE_MODELS;
 
-/** Image models offered on a ChatGPT plan. Only GPT Image 2 is verified there; the rest are selectable. */
-export const PLAN_IMAGE_MODELS: string[] = ['gpt-image-2','gpt-image-2.6-flare','gpt-image-2.6-sunburst','gpt-image-2.5-flare','gpt-image-2.5-sunburst'];
+export { PLAN_CLICK_MODELS, PLAN_IMAGE_MODELS };
 
 export interface ImageOptions {
   size: string;
@@ -355,10 +366,24 @@ export const CLICK_MODELS: Record<string, ClickModelSpec> = {
     thinkingLevels: ["low", "medium", "high"],
     defaultThinkingLevel: "low",
   },
-  "gemini-4-argon": {
+  "gemini-4-hydrogen": {
     provider: "gemini",
-    model: "gemini-4-argon",
-    name: "Gemini 4 Argon",
+    model: "gemini-4-hydrogen",
+    name: "Gemini 4 Hydrogen",
+    thinkingLevels: ["low", "medium", "high", "xhigh"],
+    defaultThinkingLevel: "low",
+  },
+  "gemini-4-neon": {
+    provider: "gemini",
+    model: "gemini-4-neon",
+    name: "Gemini 4 Neon",
+    thinkingLevels: ["low", "medium", "high", "xhigh"],
+    defaultThinkingLevel: "low",
+  },
+  "gemini-4-carbon": {
+    provider: "gemini",
+    model: "gemini-4-carbon",
+    name: "Gemini 4 Carbon",
     // Thinking cannot be disabled; "minimal" is rejected.
     thinkingLevels: ["low", "medium", "high"],
     defaultThinkingLevel: "low",
@@ -373,37 +398,33 @@ export const CLICK_MODELS: Record<string, ClickModelSpec> = {
     // Sol and Astra stay standard, where doubling the price is real money.
     fastMode: true,
   },
-  "gpt-6.1-sol": {
+  "gpt-6.1-terra": {
     provider: "openai",
-    model: "gpt-6.1-sol",
-    name: "GPT-6.1 Sol",
+    model: "gpt-6.1-terra",
+    name: "GPT-6.1 Terra",
+    reasoningEfforts: ["none", "low", "medium", "high", "xhigh", "max"],
+    defaultReasoningEffort: "low",
+  },
+  "gpt-6.2-sol": {
+    provider: "openai",
+    model: "gpt-6.2-sol",
+    name: "GPT-6.2 Sol",
     // Sol and Astra reject "none".
     reasoningEfforts: ["low", "medium", "high", "xhigh", "max"],
     defaultReasoningEffort: "low",
   },
-  "gpt-6-astra": {
+  "gpt-6.3-astra": {
     provider: "openai",
-    model: "gpt-6-astra",
-    name: "GPT-6 Astra",
+    model: "gpt-6.3-astra",
+    name: "GPT-6.3 Astra",
     reasoningEfforts: ["low", "medium", "high", "xhigh", "max"],
     defaultReasoningEffort: "low",
   },
-  // Removed as superseded: Gemini 3.1 Flash-Lite, 3 Flash (legacy preview), 3.1 Pro
-  // (preview; 4 Argon replaces it), GPT-5.4 and GPT-5.4 Mini (GPT-6 replaces them),
-  // GPT-5.6 Luna and Terra (the ChatGPT plan now offers GPT-6).
 
-  // OpenRouter chat completions with image input. Effort lists are each model's
-  // supported_efforts from OpenRouter's model list (October 17, 2026); "low" keeps clicks fast.
-  "openrouter:openai/gpt-6-luna": {provider: "openrouter", model: "openai/gpt-6-luna", name: "GPT-6 Luna · OpenRouter",
-    reasoningEfforts: ["none", "low", "medium", "high", "xhigh", "max"], defaultReasoningEffort: "low"},
   "openrouter:anthropic/claude-haiku-5.5": {provider: "openrouter", model: "anthropic/claude-haiku-5.5", name: "Claude Haiku 5.5 · OpenRouter",
     reasoningEfforts: ["none", "low", "medium", "high", "xhigh", "max"], defaultReasoningEffort: "low"},
-  "openrouter:google/gemini-3.8-flash": {provider: "openrouter", model: "google/gemini-3.8-flash", name: "Gemini 3.8 Flash · OpenRouter",
-    reasoningEfforts: ["low", "medium", "high"], defaultReasoningEffort: "low"},
   "openrouter:anthropic/claude-sonnet-5.5": {provider: "openrouter", model: "anthropic/claude-sonnet-5.5", name: "Claude Sonnet 5.5 · OpenRouter",
     reasoningEfforts: ["low", "medium", "high", "xhigh", "max"], defaultReasoningEffort: "low"},
-  "openrouter:google/gemini-4-argon": {provider: "openrouter", model: "google/gemini-4-argon", name: "Gemini 4 Argon · OpenRouter",
-    reasoningEfforts: ["low", "medium", "high"], defaultReasoningEffort: "low"},
   "openrouter:x-ai/grok-4.7": {provider: "openrouter", model: "x-ai/grok-4.7", name: "Grok 4.7 · OpenRouter",
     reasoningEfforts: ["low", "medium", "high", "xhigh"], defaultReasoningEffort: "low"},
 };
@@ -425,6 +446,7 @@ export const MODEL_RATINGS: Record<string, ModelRating> = {
   // altered some (or sits mid-table publicly); 1 garbles text (or sits at the bottom).
   // Cost per page: under $0.05, under $0.10, more.
   "flash-lite": {speed: 3, quality: 1, cost: 1}, // 4.9 s; most garbled text
+  "nano-banana-3": {speed: 2, quality: 2, cost: 1}, // provisional, based on 2.1
   "nano-banana-2.1": {speed: 2, quality: 2, cost: 1}, // 12.6 s; 79% of headlines verbatim
   pro: {speed: 1, quality: 3, cost: 3}, // 25.6 s; 98% verbatim; $0.143
   // GPT Image 2.6 is not measured here yet. OpenAI claims 50% faster than 2.5 and ~6 s for Flare at
@@ -438,30 +460,50 @@ export const MODEL_RATINGS: Record<string, ModelRating> = {
   // rendering 1481 ± 23 (first, preliminary), AA Elo 1220 (first); ~28 s vs Flare's ~20 s in a matched test.
   "gpt-image-2": {speed: 1, quality: 3, cost: 1}, // 22.4 s; fewest typos in the bake-off
   "openrouter:openai/gpt-image-2.6-flare": {speed: 2, quality: 3, cost: 1},
-  "openrouter:google/gemini-nano-banana-2.1": {speed: 2, quality: 2, cost: 1},
-  // Not in the bake-off (it needs an OpenRouter key). Speed from OpenRouter's median latency.
-  "openrouter:x-ai/grok-imagine-image-2.0": {speed: 2, quality: 2, cost: 2}, // 11.6 s; AA 1167, beside Nano Banana 2.1's 1174
-  "openrouter:microsoft/mai-image-2.6-flash": {speed: 2, quality: 2, cost: 1}, // 11.7 s; AA 1119
-  "openrouter:black-forest-labs/flux-3-image": {speed: 2, quality: 2, cost: 1}, // AA 1116; no published API latency
+  // Provisional tiers pending a new webpage benchmark.
+  "openrouter:openai/gpt-image-2.6-sunburst": {speed: 1, quality: 4, cost: 1},
+  "openrouter:google/gemini-nano-banana-3": {speed: 2, quality: 2, cost: 1},
+  "openrouter:recraft/recraft-v4.1": {speed: 2, quality: 2, cost: 1},
+  "openrouter:x-ai/grok-imagine-image-2.0": {speed: 2, quality: 2, cost: 1},
+  "openrouter:microsoft/mai-image-2.7-flash": {speed: 2, quality: 2, cost: 1},
+  "openrouter:black-forest-labs/flux-3-1-image": {speed: 2, quality: 2, cost: 1},
+  "openrouter:bytedance-seed/seedream-5-5": {speed: 2, quality: 2, cost: 1},
   "openrouter:bytedance-seed/seedream-5-0-flash": {speed: 2, quality: 1, cost: 1}, // 15.1 s; unranked,
   // between Seedream 5.0 Lite (AA 1016) and Pro (1100)
   "openrouter:qwen/qwen-image-3": {speed: 1, quality: 1, cost: 1}, // ~70 s reported; AA 1071, lowest here
   // Clicks. Speed: median under 2.5 s, 2.5–5 s, over 5 s. Quality: 12/12 correct is 3, 10/12 is 2.
   "gemini-3.5-flash-lite": {speed: 3, quality: 2, cost: 1}, // 1.7 s; 10/12, wrong story twice
   "gemini-3.8-flash": {speed: 2, quality: 3, cost: 2}, // 3.0 s; 12/12
-  "gemini-4-argon": {speed: 1, quality: 3, cost: 3}, // 6.3 s; 12/12
-  "openrouter:google/gemini-3.8-flash": {speed: 2, quality: 3, cost: 2},
-  "openrouter:google/gemini-4-argon": {speed: 1, quality: 3, cost: 3},
-  // Same click check on October 17 (network failures retried): all 12/12.
-  "gpt-6-luna": {speed: 3, quality: 3, cost: 1}, // 2.3 s; $0.0003 per click
-  "gpt-6.1-sol": {speed: 2, quality: 3, cost: 3}, // 2.6 s; $0.0056
-  "gpt-6-astra": {speed: 2, quality: 3, cost: 4}, // 2.6 s; $0.025
-  "openrouter:openai/gpt-6-luna": {speed: 3, quality: 3, cost: 1},
+  // New models use provisional ratings based on their tier and predecessors.
+  "gemini-4-hydrogen": {speed: 2, quality: 3, cost: 2},
+  "gemini-4-neon": {speed: 2, quality: 3, cost: 3},
+  "gemini-4-carbon": {speed: 1, quality: 3, cost: 3},
+  "gpt-6-luna": {speed: 3, quality: 3, cost: 1}, // measured 2.3 s; $0.0003 per click
+  "gpt-6.1-terra": {speed: 2, quality: 3, cost: 2},
+  "gpt-6.2-sol": {speed: 2, quality: 3, cost: 3},
+  "gpt-6.3-astra": {speed: 2, quality: 3, cost: 4},
   // Not measured: the providers' fast, balanced and flagship tiers.
   "openrouter:anthropic/claude-haiku-5.5": {speed: 3, quality: 2, cost: 1},
   "openrouter:anthropic/claude-sonnet-5.5": {speed: 2, quality: 3, cost: 3},
   "openrouter:x-ai/grok-4.7": {speed: 1, quality: 3, cost: 3},
 };
+
+// These vision models expose the same reasoning levels on OpenRouter as the direct API.
+// Keep aliases explicit so adding a direct model never opts it into another provider.
+for (const key of [
+  "gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol", "gpt-6.3-astra",
+  "gemini-3.8-flash", "gemini-4-hydrogen", "gemini-4-neon", "gemini-4-carbon",
+]) {
+  const spec = CLICK_MODELS[key];
+  const model = (spec.provider === "openai" ? "openai/" : "google/") + spec.model;
+  const alias = "openrouter:" + model;
+  CLICK_MODELS[alias] = {
+    provider: "openrouter", model, name: spec.name + " · OpenRouter",
+    reasoningEfforts: spec.reasoningEfforts ?? spec.thinkingLevels?.filter(level => level !== "minimal"),
+    defaultReasoningEffort: "low",
+  };
+  MODEL_RATINGS[alias] = MODEL_RATINGS[key];
+}
 
 /** Menu label: the name, then ⚡ speed, ★ quality and (unless calls are not billed) $ cost. */
 export function modelLabel(key: string, name: string, {showCost = true} = {}): string {
@@ -472,12 +514,8 @@ export function modelLabel(key: string, name: string, {showCost = true} = {}): s
   return `${name} — ${parts.join(' ')}`;
 }
 
-// Click models on the ChatGPT plan. Codex's model list for a ChatGPT account
-// (October 17, 2026) includes all three, with image input.
-export const PLAN_CLICK_MODELS: ClickModel[] = ['gpt-6-luna', 'gpt-6.1-sol', 'gpt-6-astra'];
-
-// GPT-5.6 and later accept explicit prompt-cache breakpoints (and bill cache writes).
-const EXPLICIT_CACHE_CLICK_MODELS = ['gpt-6-luna', 'gpt-6.1-sol', 'gpt-6-astra'];
+// All current direct OpenAI click models accept explicit cache breakpoints.
+const EXPLICIT_CACHE_CLICK_MODELS = Object.keys(CLICK_MODELS).filter(key => CLICK_MODELS[key].provider === "openai");
 // OpenAI long-context pricing (>272K input tokens) applies to the full request.
 const LONG_CONTEXT_272K_MODELS = EXPLICIT_CACHE_CLICK_MODELS;
 
@@ -597,7 +635,7 @@ export class BananaBrowser {
     this.currentModelKey = model;
     this.imageOptions = defaultImageOptions(model);
     // GPT-6 Luna clicked as accurately as Gemini 3.8 Flash (12/12), faster (2.3 s vs 3.0 s) at a
-    // sixth of the cost, so it leads whenever an OpenAI or OpenRouter key can reach it.
+    // sixth of the cost. Prefer a direct key before using OpenRouter.
     this.currentClickModelKey = subscription || openaiApiKey ? "gpt-6-luna" : geminiApiKey ? "gemini-3.8-flash"
       : openrouterApiKey ? "openrouter:openai/gpt-6-luna" : "gpt-6-luna";
     this.clickOptions = defaultClickOptions(this.currentClickModelKey);
@@ -611,6 +649,7 @@ export class BananaBrowser {
     if (this.state.loading) return;
     if (this.subscription && !PLAN_IMAGE_MODELS.includes(model)) return;
     const modelConfig = IMAGE_MODELS[model];
+    if (!modelConfig) return;
     // Check if we have the required API key for this model
     if (!this.hasKeyFor(modelConfig.provider)) {
       console.warn(`[BananaBrowser] Cannot use ${modelConfig.name} without a ${modelConfig.provider} key`);
@@ -638,6 +677,7 @@ export class BananaBrowser {
     if (this.state.loading) return;
     if (this.subscription && !PLAN_CLICK_MODELS.includes(model)) return;
     const spec = CLICK_MODELS[model];
+    if (!spec) return;
     if (!this.hasKeyFor(spec.provider)) {
       console.warn(`[BananaBrowser] Cannot use ${spec.name} without a ${spec.provider} key`);
       return;
@@ -756,7 +796,8 @@ export class BananaBrowser {
         const [url, description] = inputs[index];
         try {
           const maxSide = description.includes(SITE_LAYOUT_CAPTION) ? LAYOUT_MAX_SIDE : PHOTO_MAX_SIDE;
-          const cacheKey = `${maxSide} ${url}`;
+          const minEdge = IMAGE_MODELS[this.currentModelKey].openRouter?.minEdge ?? 0;
+          const cacheKey = `${maxSide} ${minEdge} ${url}`;
           let image = this.referenceCache.get(cacheKey);
           if (!image) {
             const response = await fetch(url, {signal: AbortSignal.timeout(15_000)});
@@ -779,7 +820,7 @@ export class BananaBrowser {
             const bytes = new Uint8Array(length);
             let offset = 0;
             for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
-            image = await shrinkImage(bytes, mimeType, maxSide);
+            image = await shrinkImage(bytes, mimeType, maxSide, minEdge);
             this.referenceCache.set(cacheKey, image, image.dataUrl.length * 2);
           }
           results[index] = {...image, description};
@@ -878,7 +919,7 @@ export class BananaBrowser {
     return [];
   }
 
-  // USD per token, standard processing. Verified 2026-09-05; see docs/pricing.md.
+  // USD per token, standard processing. Verified 2026-12-13; see docs/pricing.md.
   // Public so the UI can estimate costs.
   static readonly PRICING = {
     // Gemini 3.1 Flash Lite Image (Nano Banana 2 Lite)
@@ -886,6 +927,11 @@ export class BananaBrowser {
       input: 0.25 / 1_000_000, // $0.25 per 1M input tokens (text/image/video)
       output: 1.5 / 1_000_000, // $1.50 per 1M output tokens (text/thinking)
       imageOutput: 30 / 1_000_000, // $30 per 1M tokens. 1K output consumes 1120 tokens (~$0.034/image)
+    },
+    "nano-banana-3": {
+      input: 1.5 / 1_000_000,
+      output: 7.5 / 1_000_000,
+      imageOutput: 30 / 1_000_000,
     },
     // Gemini Nano Banana 2.1
     "nano-banana-2.1": {
@@ -931,19 +977,9 @@ export class BananaBrowser {
         return (Date.now() < Date.UTC(2027, 0, 1) ? 3.75 : 7.5) / 1_000_000;
       },
     },
-    // Introductory prices double on December 1, 2026 (UTC for estimates).
-    // Implicit caching only; no long-context tier is published.
-    "gemini-4-argon": {
-      get cachedInput() {
-        return (Date.now() < Date.UTC(2026, 11, 1) ? 0.1 : 0.2) / 1_000_000;
-      },
-      get input() {
-        return (Date.now() < Date.UTC(2026, 11, 1) ? 2 : 4) / 1_000_000;
-      },
-      get output() {
-        return (Date.now() < Date.UTC(2026, 11, 1) ? 10 : 20) / 1_000_000;
-      },
-    },
+    "gemini-4-hydrogen": {input: 1.5 / 1e6, cachedInput: 0.075 / 1e6, output: 7.5 / 1e6},
+    "gemini-4-neon": {input: 3 / 1e6, cachedInput: 0.15 / 1e6, output: 15 / 1e6},
+    "gemini-4-carbon": {input: 4 / 1e6, cachedInput: 0.2 / 1e6, output: 20 / 1e6},
     // GPT-6: cache writes cost 1.25x input; above 272K input tokens see trackUsage.
     "gpt-6-luna": {
       input: 0.1 / 1_000_000,
@@ -951,17 +987,23 @@ export class BananaBrowser {
       cacheWriteInput: 0.125 / 1_000_000,
       output: 0.5 / 1_000_000,
     },
-    "gpt-6.1-sol": {
+    "gpt-6.1-terra": {
+      input: 1 / 1_000_000,
+      cachedInput: 0.05 / 1_000_000,
+      cacheWriteInput: 1.25 / 1_000_000,
+      output: 5 / 1_000_000,
+    },
+    "gpt-6.2-sol": {
       input: 2 / 1_000_000,
       cachedInput: 0.1 / 1_000_000,
       cacheWriteInput: 2.5 / 1_000_000,
       output: 10 / 1_000_000,
     },
-    "gpt-6-astra": {
-      input: 10 / 1_000_000,
-      cachedInput: 1 / 1_000_000,
-      cacheWriteInput: 12.5 / 1_000_000,
-      output: 50 / 1_000_000,
+    "gpt-6.3-astra": {
+      input: 8 / 1_000_000,
+      cachedInput: 0.4 / 1_000_000,
+      cacheWriteInput: 10 / 1_000_000,
+      output: 40 / 1_000_000,
     },
   };
 
@@ -1277,6 +1319,11 @@ export class BananaBrowser {
     try {
       // Set up context for scroll generation
       this.sessionImage = this.state.currentImage;
+      // Large pages can exceed inline byte or pixel limits, especially after an 8K render.
+      if (this.sessionImage.length > 12_000_000 || this.imageOptions.size === '8K' ||
+          IMAGE_MODELS[this.currentModelKey].openRouter?.minEdge) {
+        this.sessionImage = await this.pageReference(this.sessionImage);
+      }
       this.isScrollingDown = true;
 
       const image = await this.generatePageImage(this.state.currentUrl, this.state.currentApiData);
@@ -1414,17 +1461,27 @@ export class BananaBrowser {
     }
   }
 
-  private async drawPointerOnImage(imageDataUrl: string, x: number, y: number): Promise<string> {
+  private drawPointerOnImage(imageDataUrl: string, x: number, y: number) {
+    return this.pageReference(imageDataUrl, {x, y});
+  }
+
+  private async pageReference(imageDataUrl: string, pointer?: {x: number; y: number}): Promise<string> {
     return new Promise((resolve, reject) => {
       const img = new Image();
       img.onload = () => {
         const canvas = document.createElement("canvas");
-        canvas.width = img.width;
-        canvas.height = img.height;
-        const ctx = canvas.getContext("2d")!;
+        const size = pageInputSize(img.width, img.height);
+        if (!pointer && size.width === img.width && imageDataUrl.length <= 12_000_000) return resolve(imageDataUrl);
+        canvas.width = size.width;
+        canvas.height = size.height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return reject(new Error("Could not prepare the page image"));
 
         // Draw original image
-        ctx.drawImage(img, 0, 0);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+        if (!pointer) return resolve(canvas.toDataURL("image/jpeg", 0.9));
+        const {x, y} = pointer;
 
         // Draw a red cursor/pointer at click location
         ctx.fillStyle = "red";
@@ -1453,7 +1510,7 @@ export class BananaBrowser {
 
         resolve(canvas.toDataURL("image/png"));
       };
-      img.onerror = () => reject(new Error("Failed to load image for pointer overlay"));
+      img.onerror = () => reject(new Error("Failed to load the page image"));
       img.src = imageDataUrl;
     });
   }
@@ -1562,7 +1619,6 @@ Use content photos as assets within the webpage layout, styled to match the sele
       responseModalities: ["TEXT", "IMAGE"],
       imageConfig,
     };
-    // Only Gemini 3.x image models accept thinkingConfig
     if (thinkingLevel && spec.thinkingLevels) {
       config.thinkingConfig = { thinkingLevel };
     }

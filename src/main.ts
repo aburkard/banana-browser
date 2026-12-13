@@ -6,6 +6,7 @@ import {addressTarget, displayAddress, mapAddress} from './web-discovery'
 import {hasFirecrawlKey, loadFirecrawlKey, saveFirecrawlKey} from './firecrawl-client'
 import {setWebpageOptions} from './webpage-fetch'
 import { renderSourceAttribution } from './source-attribution'
+import { pageInputSize } from './reference-images'
 import { mountChatGPTPanel } from './chatgpt-ui'
 import { hasSubscription, subscriptionGenerate } from './subscription'
 import { CONNECTION_KEY, readPreferredConnection, resolveStartupConnection } from './connections'
@@ -52,7 +53,7 @@ function renderSetup(onBack?: () => void) {
       ${onBack ? '<button id="back-to-browser" class="secondary-button">← Back to browser</button>' : ''}
       <section id="chatgpt-panel" aria-label="ChatGPT connection"></section>
       <section class="api-key-option" aria-labelledby="api-option-title"><h2 id="api-option-title">Use API credits</h2>
-      <label for="gemini-key">Gemini API Key (for Gemini Flash/Pro)</label>
+      <label for="gemini-key">Gemini API Key (Nano Banana and Gemini)</label>
       <input
         type="password"
         id="gemini-key"
@@ -174,7 +175,8 @@ function startBrowser(geminiApiKey?: string, openaiApiKey?: string, useSubscript
   const availableModels = Object.entries(IMAGE_MODELS).filter(([key, info]) => {
     if (useSubscription) return PLAN_IMAGE_MODELS.includes(key)
     if (info.provider === 'gemini') return !!geminiApiKey
-    if (info.provider === 'openai') return !!openaiApiKey
+    // The public Images API retires GPT Image 2 on February 10. The plan is a separate endpoint.
+    if (info.provider === 'openai') return !!openaiApiKey && (key !== 'gpt-image-2' || Date.now() < Date.UTC(2027, 1, 10))
     if (info.provider === 'openrouter') return !!openrouterApiKey && !openRouterDuplicate(info.model, keys)
     return false
   })
@@ -188,9 +190,9 @@ function startBrowser(geminiApiKey?: string, openaiApiKey?: string, useSubscript
 
   // Keep the verified plan default; prefer GPT Image 2.6 Flare, the fast 2.6 model, for API generation,
   // directly or through OpenRouter.
-  // Nano Banana 2.1 for Gemini-only users (October 15 bake-off: far fewer garbled words than Lite).
+  // Nano Banana 3 keeps the 2.1 default resolution and token rates.
   const initialImageModelKey: ImageModel = (useSubscription ? 'gpt-image-2' : openaiApiKey ? 'gpt-image-2.6-flare'
-    : openrouterApiKey ? 'openrouter:openai/gpt-image-2.6-flare' : 'nano-banana-2.1') as ImageModel
+    : openrouterApiKey ? 'openrouter:openai/gpt-image-2.6-flare' : 'nano-banana-3') as ImageModel
 
   app.innerHTML = `
     <div class="browser-container" data-layout="${LAYOUT}">
@@ -641,8 +643,9 @@ function startBrowser(geminiApiKey?: string, openaiApiKey?: string, useSubscript
           // Handle clicks on the canvas
           canvas.addEventListener('click', (e) => {
             const rect = canvas.getBoundingClientRect()
-            const scaleX = canvas.width / rect.width
-            const scaleY = canvas.height / rect.height
+            const input = pageInputSize(canvas.width, canvas.height)
+            const scaleX = input.width / rect.width
+            const scaleY = input.height / rect.height
             const x = Math.round((e.clientX - rect.left) * scaleX)
             const y = Math.round((e.clientY - rect.top) * scaleY)
             browser.handleClick(x, y)
@@ -710,6 +713,10 @@ function startBrowser(geminiApiKey?: string, openaiApiKey?: string, useSubscript
       return
     }
     priceBadge.textContent = `~$${est.total.toFixed(3)}/img`
+    if (IMAGE_MODELS[modelKey].openRouter) {
+      priceBadge.title = 'Approximate base price. Reference images may cost extra. Session spend uses the amount reported by OpenRouter.'
+      return
+    }
     priceBadge.title =
       `Estimated per generation:\n` +
       `  input  ~$${est.input.toFixed(4)} (assumes ${1500} prompt tokens)\n` +

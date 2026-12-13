@@ -1,6 +1,6 @@
 # Model Pricing
 
-Last verified: **October 16, 2026**. Prices are USD for the direct Gemini and OpenAI APIs using standard processing. Token rates below are per **1 million tokens**, with uncached input and short-context rates where applicable. Batch, Flex, priority processing, taxes, and account-specific terms are excluded.
+Catalog update on **December 13, 2026**. Prices are USD for the direct Gemini and OpenAI APIs using standard processing. Token rates below are per **1 million tokens**, with uncached input and short-context rates where applicable. Batch, Flex, priority processing, taxes, and account-specific terms are excluded.
 
 ## Image generation
 
@@ -9,18 +9,20 @@ Last verified: **October 16, 2026**. Prices are USD for the direct Gemini and Op
 | Model ID | Text/image input | Text/thinking output | Image output |
 |----------|------------------|----------------------|--------------|
 | `gemini-3.1-flash-lite-image` | $0.25 | $1.50 | $30 |
+| `gemini-nano-banana-3` | $1.50 | $7.50 | $30 |
 | `gemini-nano-banana-2.1` | $1.50 | $7.50 | $30 |
 | `gemini-3-pro-image` | $2 | $12 | $120 |
 
 Approximate image-output costs, excluding input and text/thinking:
 
-| Model | 0.5K | 1K | 2K | 4K |
-|-------|------|----|----|----|
-| Nano Banana 2 Lite | — | $0.0336 | — | — |
-| Nano Banana 2.1 | — | $0.0336 | $0.0504 | $0.113 |
-| Nano Banana Pro | — | $0.134 | $0.134 | $0.240 |
+| Model | 1K | 2K | 4K | 8K |
+|---|---:|---:|---:|---:|
+| Nano Banana 3 | $0.0336 | $0.0504 | $0.1134 | $0.3402 |
+| Nano Banana 2 Lite | $0.0336 | — | — | — |
+| Nano Banana 2.1 | $0.0336 | $0.0504 | $0.1134 | — |
+| Nano Banana Pro | $0.134 | $0.134 | $0.240 | — |
 
-Banana Browser defaults to Nano Banana 2.1 at 1K with minimal thinking when only a Gemini key is available. Nano Banana 2 Lite accepts at most one reference image in this app because it is not optimized for multiple references or sequential editing. Pro defaults to 2K.
+[Google lists Nano Banana 3](https://aistudio.google.com/docs/models/gemini-nano-banana-3) at the same rates as 2.1 through 4K. An 8K image uses 11,340 output tokens and requires substantially more browser memory. The Gemini-only default is 1K with minimal thinking, about $0.036 including 1,500 input tokens. Lite takes one reference in this app. Pro defaults to 2K and manages its own thinking.
 
 Nano Banana 2.1 rates were checked October 16, 2026. It uses 1,120, 1,680 and 3,780 output tokens at 1K, 2K and 4K; it has no 0.5K size. The API's own default thinking level is medium, which adds thinking output at $7.50/M; the app uses **minimal**. The API accepts up to 14 input images; the app keeps its usual budget of six (reference photos plus the previous page). Google lists 2.1 as the recommended replacement for `gemini-3.1-flash-image`, with no shutdown date announced for either. In the October 15, 2026 bake-off (one dense ESPN page, 1K, minimal thinking, five references), 2.1 took 12.6 s median at about $0.044 per page including input, against 4.9 s for Lite. Its worst page had 8 non-words, against 45 for Lite, so 2.1 replaced Lite as the Gemini-only default on October 16, 2026. Its price badge shows about $0.036 at 1K: the 1,500 assumed prompt tokens plus image output, excluding reference images and thinking.
 
@@ -50,45 +52,37 @@ At the default 1920×1280 low, the displayed estimate for 2.5 Flare and GPT Imag
 |----------|-------|--------|-----------------------------------------|
 | `gemini-3.5-flash-lite` | $0.30 | $2.50 | minimal |
 | `gemini-3.8-flash` | $0.75 | $3.75 | low |
-| `gemini-4-argon` | $2; $4 from Dec 1, 2026 | $10; $20 from Dec 1, 2026 | low |
+| `gemini-4-hydrogen` | $1.50 | $7.50 | low |
+| `gemini-4-neon` | $3 | $15 | low |
+| `gemini-4-carbon` | $4 | $20 | low |
 | `gpt-6-luna` | $0.10 | $0.50 | low |
-| `gpt-6.1-sol` | $2 | $10 | low |
-| `gpt-6-astra` | $10 | $50 | low |
+| `gpt-6.1-terra` | $1 | $5 | low |
+| `gpt-6.2-sol` | $2 | $10 | low |
+| `gpt-6.3-astra` | $8 | $40 | low |
 
-GPT-6 Luna, GPT-6.1 Sol and GPT-6 Astra are OpenAI's current models; Gemini 4 Argon is Google's flagship. Older click models were removed on October 17, 2026; see that section below.
+Direct GPT-6 Luna requests use Fast mode. When OpenAI reports Fast or priority service the estimate doubles the standard rates. The ChatGPT plan tracks usage separately. Luna is the default for OpenAI, ChatGPT and OpenRouter alone. With a Gemini key and no OpenAI key, clicks use Gemini 3.8 Flash.
 
-For OpenAI models from GPT-5.6 on, cache writes cost 1.25× the input rate. Cache reads, per million input tokens:
-
-| Model | Cache read | Cache write |
+| Click model | Cache read / M | Cache write / M |
 |---|---:|---:|
+| Gemini 3.5 Flash Lite | $0.03 | — |
+| Gemini 3.8 Flash | $0.075 | — |
+| Gemini 4 Hydrogen | $0.075 | — |
+| Gemini 4 Neon | $0.15 | — |
+| Gemini 4 Carbon | $0.20 | — |
 | GPT-6 Luna | $0.01 | $0.125 |
-| GPT-6.1 Sol | $0.10 | $2.50 |
-| GPT-6 Astra | $1.00 | $12.50 |
-| GPT-5.6 Luna | $0.02 | $0.25 |
-| GPT-5.6 Terra | $0.20 | $2.50 |
+| GPT-6.1 Terra | $0.05 | $1.25 |
+| GPT-6.2 Sol | $0.10 | $2.50 |
+| GPT-6.3 Astra | $0.40 | $10 |
 
-The app applies explicit caching to these five API click models and includes read/write rates in its usage estimate. Cache writes replace the ordinary input charge for those tokens; they are not added on top. [OpenAI prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching), [measured comparison](cache-comparison-2026-09-06.md).
+Gemini 3.8 Flash changes to $1.50 input, $0.15 cached and $7.50 output on January 1, 2027. Estimates switch at midnight UTC and keep earlier charges unchanged. Gemini 4 Carbon replaces Argon ahead of [Google's December 15 rerouting](https://aistudio.google.com/docs/deprecations). Hydrogen and Neon add xhigh to Carbon’s low, medium and high reasoning levels. [Google pricing](https://aistudio.google.com/docs/pricing) and [thinking levels](https://aistudio.google.com/docs/thinking?generate-content=true).
 
-**Scheduled changes:**
-- Gemini 4 Argon's introductory prices double on **December 1, 2026**: $4 input, $0.20 cached, $20 output.
-- Gemini 3.8 Flash rises to **$1.50 input / $7.50 output** on **January 1, 2027**.
-
-The app's estimates switch at midnight UTC, including in an already-open session; earlier recorded costs stay unchanged.
-
-Click defaults: **Gemini 3.8 Flash** (low) when a Gemini key is available, otherwise **GPT-6 Luna** (low); the ChatGPT plan keeps GPT-5.6 Luna. See the October 17 click check below.
-
-Reasoning settings by model:
-- GPT-6 Luna and GPT-5.6 accept `none`, `low`, `medium`, `high`, `xhigh` and `max`.
-- GPT-6.1 Sol and GPT-6 Astra accept `low` through `max`, with no `none`.
-- Gemini 3.8 Flash and Gemini 4 Argon accept only `low`, `medium` and `high`. Argon's thinking cannot be disabled.
-
-[Google pricing](https://ai.google.dev/gemini-api/docs/pricing), [Gemini thinking levels](https://ai.google.dev/gemini-api/docs/generate-content/thinking), [Gemini 4 Argon](https://ai.google.dev/gemini-api/docs/models/gemini-4-argon), [OpenAI pricing](https://developers.openai.com/api/docs/pricing), [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna), [GPT-6.1 Sol](https://developers.openai.com/api/docs/models/gpt-6.1-sol), [GPT-6 Astra](https://developers.openai.com/api/docs/models/gpt-6-astra), [GPT-5.6 model guidance](https://developers.openai.com/api/docs/guides/latest-model?model=gpt-5.6), [OpenAI deprecations](https://developers.openai.com/api/docs/deprecations).
+OpenAI click models use [explicit caching](https://developers.openai.com/api/docs/guides/prompt-caching). Cache writes replace the input charge for those tokens. Above 272,000 input tokens the app doubles input and cache rates and multiplies output by 1.5. All four models offer low through max. Direct Luna and Terra also allow none. [OpenAI pricing](https://developers.openai.com/api/docs/pricing) and [model guide](https://developers.openai.com/api/docs/models).
 
 ## Availability and retired models
 
 - The supported Gemini image models have **no Gemini API free tier**. The old claim of 1,500 free images per day was incorrect. AI Studio access does not establish a free API image quota. [Google pricing](https://ai.google.dev/gemini-api/docs/pricing).
 - Original Nano Banana (`gemini-2.5-flash-image`) was removed from the picker. Google now lists it as legacy, limited to past users, with an earliest shutdown of March 15, 2027. The October 2, 2026 date recorded earlier no longer applies. Use Nano Banana 2.1, 2 Lite, or Pro instead. [Google deprecations](https://ai.google.dev/gemini-api/docs/deprecations).
-- OpenAI shuts down `gpt-image-1.5` and `gpt-image-1-mini` on December 1, 2026, and `gpt-5.4-nano` on April 1, 2027. [OpenAI deprecations](https://developers.openai.com/api/docs/deprecations).
+- OpenAI retired GPT Image 1.5 and Mini on December 1, 2026. GPT Image 2 leaves the public API picker on February 10, 2027. This date applies to the public API, and the ChatGPT plan uses a separate endpoint. [OpenAI deprecations](https://developers.openai.com/api/docs/deprecations).
 - `gemini-3-flash-preview` (labelled legacy) was the Gemini click default until October 17, 2026.
 
 ## How to read the app's estimates
@@ -166,25 +160,20 @@ An OpenRouter API key adds a curated set of models; the app does not list OpenRo
 
 Costs are OpenRouter's reported `usage.cost`, the amount it charges, not a token-rate estimate. The breakdown shows one total per OpenRouter call because OpenRouter reports no input/output split. A response without `cost` marks the session total as incomplete. OpenRouter copies of Gemini or OpenAI models are hidden when you also have that provider's own key.
 
-Listed prices on October 17, 2026, which can differ from the direct APIs (Gemini 3.8 Flash is about 10% higher through OpenRouter):
+The [OpenRouter image catalog](https://openrouter.ai/api/v1/images/models) and [chat catalog](https://openrouter.ai/api/v1/models) were checked December 13, 2026. Image badges show approximate base prices before optional reference inputs.
 
-| Image model | Price badge | Basis |
+| Image model | Badge | Notes |
 |---|---:|---|
-| `openai/gpt-image-2.6-flare` (low, 3:2) | ~$0.03 | OpenAI token rates; 2.5 Flare's ~$0.015 with 4.2× low output tokens |
-| `google/gemini-nano-banana-2.1` (1K) | ~$0.036 | Google token rates |
-| `bytedance-seed/seedream-5-0-flash` (1K) | ~$0.018 | $0.018 per image; reference inputs free |
-| `microsoft/mai-image-2.6-flash` | ~$0.03 | token-priced; rough |
-| `qwen/qwen-image-3` (1K) | ~$0.04 | $0.03 per image + $0.003 per reference |
-| `x-ai/grok-imagine-image-2.0` (low, 1K) | ~$0.07 | $0.04 per image + $0.01 per reference (up to 3) |
-| `black-forest-labs/flux-3-image` (1K) | ~$0.048 | $0.048 per image |
+| GPT Image 2.6 Flare or Sunburst | ~$0.030 | Low quality, token estimate |
+| Nano Banana 3 | ~$0.036 | 1K, token estimate |
+| Recraft V4.1 | $0.035 | One reference including the previous page |
+| FLUX 3.1 Image | $0.015 | 1K high |
+| Seedream 5.5 | $0.020 | $0.008 per reference |
+| Seedream 5.0 Flash | $0.018 | 1K |
+| MAI-Image-2.7-Flash | ~$0.015 | Rough token estimate |
+| Qwen-Image-3 | $0.030 | $0.003 per reference, up to three |
+| Grok Imagine Image 2.0 | $0.040 | $0.01 per reference, up to five |
 
-| Click model | Input / M | Output / M | App's initial effort |
-|---|---:|---:|---|
-| `openai/gpt-6-luna` | $0.10 | $0.50 | low |
-| `anthropic/claude-haiku-5.5` | $0.10 | $0.50 | low |
-| `google/gemini-3.8-flash` | $0.825 | $4.125 | low |
-| `anthropic/claude-sonnet-5.5` | $2 | $10 | low |
-| `google/gemini-4-argon` | $2 | $10 | low |
-| `x-ai/grok-4.7` | $2 | $6 | low |
+OpenRouter offers the four GPT-6 choices and three Gemini 4 choices above at their standard rates. Other click models cost $0.825/$4.125 for Gemini 3.8 Flash, $0.10/$0.50 for Claude Haiku 5.5, $2/$10 for Claude Sonnet 5.5 and $2/$6 for Grok 4.7 per million input/output tokens. All start at low effort.
 
 Effort choices come from each model's `supported_efforts` in OpenRouter's model list. Gemini, Sonnet and Grok cannot turn reasoning off. Only GPT Image 2.5 Flare, Nano Banana 2.1 and Gemini 3.8 Flash have been measured in this project, through their direct APIs. The rest are offered to try. [OpenRouter image generation](https://openrouter.ai/docs/guides/overview/multimodal/image-generation), [usage accounting](https://openrouter.ai/docs/cookbook/administration/usage-accounting), [reasoning](https://openrouter.ai/docs/guides/best-practices/reasoning-tokens).

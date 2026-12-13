@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { buildRequest, generate, isLocalRequest, readCodexAuth, readResponse } from '../server/subscription.mjs';
 
 const image = 'data:image/png;base64,dGVzdA==';
-const click = { kind: 'click', model: 'gpt-5.6-luna', effort: 'low', prompt: 'Interpret click', images: [image] };
+const click = { kind: 'click', model: 'gpt-6-luna', effort: 'low', prompt: 'Interpret click', images: [image] };
 const textItem = { type: 'message', content: [{ type: 'output_text', text: '{"action":"none","reason":"No link"}' }] };
 const event = value => `data: ${JSON.stringify(value)}\r\n\r\n`;
 function stream(text, chunkSize = 13) {
@@ -26,7 +26,7 @@ test('builds direct subscription requests with inline images and fixed tools', (
   assert.equal(request.reasoning.effort, 'low');
   assert.equal(request.tools, undefined);
   const editing = buildRequest({ kind: 'image', prompt: 'Continue this page', images: [image, image], size: '1920x1280', quality: 'low', tools: [{ type: 'shell' }] });
-  assert.equal(editing.model, 'gpt-5.6-sol');
+  assert.equal(editing.model, 'gpt-6.2-sol');
   assert.equal(editing.tools.length, 1);
   assert.equal(editing.tools[0].type, 'image_generation');
   assert.equal(editing.tools[0].model, 'gpt-image-2');
@@ -49,7 +49,7 @@ test('subscription image tool forwards selected 2.6 and 2.5 variants, qualities 
       assert.equal(request.tools[0].model, model);
       assert.equal(request.tools[0].quality, quality);
       assert.equal(request.tools[0].size, '1536x864');
-      assert.equal(request.model, 'gpt-5.6-sol');
+      assert.equal(request.model, 'gpt-6.2-sol');
     }
   }
   for (const change of [{ model: 'unapproved' }, { model: 'gpt-image-2', quality: 'xhigh' },
